@@ -1,0 +1,30 @@
+services:
+  test:
+    extends: { service: tools, file: compose.yaml }
+    profiles: [ci]
+    environment:
+      NODE_ENV: test
+    command: npm test
+  db:
+    image: postgres:17-alpine
+    profiles: [ci]
+    environment:
+      POSTGRES_USER: indexnow_test
+      POSTGRES_PASSWORD: isolated_fixture
+      POSTGRES_DB: indexnow_test
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U indexnow_test -d indexnow_test"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  native:
+    extends: { service: tools, file: compose.yaml }
+    profiles: [ci]
+    environment:
+      CI: "true"
+      NODE_ENV: test
+      DATABASE_URL: postgres://indexnow_test:isolated_fixture@db:5432/indexnow_test
+    depends_on:
+      db: {condition: service_healthy}
+    command: node tests/native/run.cjs

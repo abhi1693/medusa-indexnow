@@ -1,0 +1,10 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const utils_1 = require("@medusajs/framework/utils");
+const config_1 = require("../../lib/config");
+const service_1 = __importDefault(require("./service"));
+exports.default = (0, utils_1.Module)(config_1.INDEXNOW, { service: service_1.default });
+//# sourceMappingURL=data:application/json;base64,eyJ2ZXJzaW9uIjozLCJmaWxlIjoiaW5kZXguanMiLCJzb3VyY2VSb290IjoiIiwic291cmNlcyI6WyIuLi8uLi8uLi8uLi8uLi9zcmMvbW9kdWxlcy9pbmRleG5vdy9pbmRleC50cyJdLCJuYW1lcyI6W10sIm1hcHBpbmdzIjoiOzs7OztBQUFBLHFEQUFrRDtBQUNsRCw2Q0FBMkM7QUFDM0Msd0RBQXVDO0FBRXZDLGtCQUFlLElBQUEsY0FBTSxFQUFDLGlCQUFRLEVBQUUsRUFBRSxPQUFPLEVBQUUsaUJBQWUsRUFBRSxDQUFDLENBQUEifQ==

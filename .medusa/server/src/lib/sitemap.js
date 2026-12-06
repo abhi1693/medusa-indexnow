@@ -1,0 +1,106 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.readSitemap = readSitemap;
+const saxes_1 = require("saxes");
+const config_1 = require("./config");
+const namespace = "http://www.sitemaps.org/schemas/sitemap/0.9";
+const maxBytes = 50 * 1024 * 1024;
+async function readDocument(url, origin, request) {
+    const response = await request(url, {
+        redirect: "error",
+        signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok || !response.body)
+        throw new Error("Sitemap HTTP " + response.status);
+    const parser = new saxes_1.SaxesParser({ xmlns: true });
+    const path = [];
+    let kind = "", ns = "", field = "", value = "", current;
+    const entries = [];
+    parser.on("doctype", () => {
+        throw new Error("Unexpected sitemap DOCTYPE");
+    });
+    parser.on("opentag", (tag) => {
+        if (!path.length) {
+            kind = tag.local;
+            ns = tag.uri;
+            if ((kind !== "urlset" && kind !== "sitemapindex") ||
+                (ns && ns !== namespace))
+                throw new Error("Invalid sitemap root");
+        }
+        const name = tag.uri === ns ? tag.local : "";
+        path.push(name);
+        if (path.length === 2) {
+            if (name !== (kind === "urlset" ? "url" : "sitemap"))
+                throw new Error("Unexpected sitemap entry");
+            current = { loc: "", lastmod: "" };
+        }
+        if (path.length === 3 && (name === "loc" || name === "lastmod")) {
+            field = name;
+            value = "";
+        }
+        else if (field)
+            throw new Error("Invalid sitemap field");
+    });
+    const append = (text) => {
+        if (field)
+            value += text;
+    };
+    parser.on("text", append);
+    parser.on("cdata", append);
+    parser.on("closetag", () => {
+        if (path.length === 3 && current && field) {
+            if (field === "loc") {
+                if (current.loc || !value.trim())
+                    throw new Error("Invalid sitemap location");
+                current.loc = (0, config_1.siteUrl)(origin, new URL(value.trim()).href);
+            }
+            else
+                current.lastmod = value.trim();
+            field = "";
+        }
+        if (path.length === 2 && current) {
+            if (!current.loc || entries.length >= 50000)
+                throw new Error("Invalid sitemap entry count or location");
+            entries.push(current);
+            current = undefined;
+        }
+        path.pop();
+    });
+    const reader = response.body.getReader(), decoder = new TextDecoder("utf-8", { fatal: true });
+    let size = 0;
+    try {
+        for (;;) {
+            const chunk = await reader.read();
+            if (chunk.done)
+                break;
+            size += chunk.value.byteLength;
+            if (size > maxBytes)
+                throw new Error("Sitemap exceeds 50 MiB");
+            parser.write(decoder.decode(chunk.value, { stream: true }));
+        }
+        parser.write(decoder.decode()).close();
+    }
+    finally {
+        await reader.cancel();
+    }
+    return { kind, entries };
+}
+async function readSitemap(config, request = fetch) {
+    const root = await readDocument(config.sitemap, config.origin, request);
+    const pages = new Map();
+    const add = (entry) => {
+        pages.set(entry.loc, entry.lastmod);
+    };
+    if (root.kind === "urlset")
+        root.entries.forEach(add);
+    else {
+        for (const url of new Set(root.entries.map((entry) => entry.loc))) {
+            const child = await readDocument(url, config.origin, request);
+            if (child.kind !== "urlset")
+                throw new Error("Nested sitemap index");
+            child.entries.forEach(add);
+        }
+    }
+    return pages;
+}
+//# sourceMappingURL=data:application/json;base64,eyJ2ZXJzaW9uIjozLCJmaWxlIjoic2l0ZW1hcC5qcyIsInNvdXJjZVJvb3QiOiIiLCJzb3VyY2VzIjpbIi4uLy4uLy4uLy4uL3NyYy9saWIvc2l0ZW1hcC50cyJdLCJuYW1lcyI6W10sIm1hcHBpbmdzIjoiOztBQTJGQSxrQ0FrQkM7QUE3R0QsaUNBQW1DO0FBQ25DLHFDQUFzRDtBQUd0RCxNQUFNLFNBQVMsR0FBRyw2Q0FBNkMsQ0FBQTtBQUMvRCxNQUFNLFFBQVEsR0FBRyxFQUFFLEdBQUcsSUFBSSxHQUFHLElBQUksQ0FBQTtBQUVqQyxLQUFLLFVBQVUsWUFBWSxDQUN6QixHQUFXLEVBQ1gsTUFBYyxFQUNkLE9BQXFCO0lBRXJCLE1BQU0sUUFBUSxHQUFHLE1BQU0sT0FBTyxDQUFDLEdBQUcsRUFBRTtRQUNsQyxRQUFRLEVBQUUsT0FBTztRQUNqQixNQUFNLEVBQUUsV0FBVyxDQUFDLE9BQU8sQ0FBQyxLQUFLLENBQUM7S0FDbkMsQ0FBQyxDQUFBO0lBQ0YsSUFBSSxDQUFDLFFBQVEsQ0FBQyxFQUFFLElBQUksQ0FBQyxRQUFRLENBQUMsSUFBSTtRQUNoQyxNQUFNLElBQUksS0FBSyxDQUFDLGVBQWUsR0FBRyxRQUFRLENBQUMsTUFBTSxDQUFDLENBQUE7SUFDcEQsTUFBTSxNQUFNLEdBQUcsSUFBSSxtQkFBVyxDQUFDLEVBQUUsS0FBSyxFQUFFLElBQUksRUFBRSxDQUFDLENBQUE7SUFDL0MsTUFBTSxJQUFJLEdBQWEsRUFBRSxDQUFBO0lBQ3pCLElBQUksSUFBSSxHQUFHLEVBQUUsRUFDWCxFQUFFLEdBQUcsRUFBRSxFQUNQLEtBQUssR0FBRyxFQUFFLEVBQ1YsS0FBSyxHQUFHLEVBQUUsRUFDVixPQUEwQixDQUFBO0lBQzVCLE1BQU0sT0FBTyxHQUFZLEVBQUUsQ0FBQTtJQUMzQixNQUFNLENBQUMsRUFBRSxDQUFDLFNBQVMsRUFBRSxHQUFHLEVBQUU7UUFDeEIsTUFBTSxJQUFJLEtBQUssQ0FBQyw0QkFBNEIsQ0FBQyxDQUFBO0lBQy9DLENBQUMsQ0FBQyxDQUFBO0lBQ0YsTUFBTSxDQUFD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
