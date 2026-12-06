@@ -2,16 +2,25 @@ const { test } = require("node:test")
 const assert = require("node:assert/strict")
 const {
   configuration,
-  indexNowPlugins,
+  defaultSettings,
+  settingsFrom,
   siteUrl,
 } = require("../.medusa/server/src/lib/config")
 const { readSitemap } = require("../.medusa/server/src/lib/sitemap")
 const { submit, SubmissionError } = require("../.medusa/server/src/lib/submit")
 const { reconcile } = require("../.medusa/server/src/lib/reconcile")
 const catalog = require("../.medusa/server/src/subscribers/catalog").default
-const { GET } = require("../.medusa/server/src/api/indexnow-key.txt/route")
+const {
+  GET,
+} = require("../.medusa/server/src/api/indexnow/verification/[key]/route")
 const origin = "https://shop.example"
-const config = configuration({ storefrontUrl: origin, key: "test-key-123" })
+const settings = {
+  ...defaultSettings,
+  enabled: true,
+  storefrontUrl: origin,
+  key: "test-key-123",
+}
+const config = configuration(settingsFrom(settings))
 const ns = "http://www.sitemaps.org/schemas/sitemap/0.9"
 const xml = (pages) =>
   '<urlset xmlns="' +
@@ -32,6 +41,7 @@ const xml = (pages) =>
 function fixture(initial, journal = []) {
   const s = {
     config,
+    activeConfiguration: async () => s.config,
     state: null,
     journal,
     batches: [],
@@ -60,7 +70,7 @@ function fixture(initial, journal = []) {
       if (url === config.sitemap) return new Response(s.xml)
       assert.equal(url, "https://api.indexnow.org/indexnow")
       const body = JSON.parse(options.body)
-      assert.equal(body.keyLocation, origin + "/indexnow-key.txt")
+      assert.equal(body.keyLocation, origin + "/" + config.key + ".txt")
       s.batches.push(body.urlList)
       return new Response(null, { status: s.status })
     },
@@ -69,16 +79,7 @@ function fixture(initial, journal = []) {
 }
 
 test("configuration opts in explicitly and constrains ownership, routes and transport", async () => {
-  assert.deepEqual(indexNowPlugins({}), [])
-  assert.throws(() => indexNowPlugins({ INDEXNOW_ENABLED: "true" }))
-  assert.equal(
-    indexNowPlugins({
-      INDEXNOW_ENABLED: "true",
-      INDEXNOW_STOREFRONT_URL: origin,
-      INDEXNOW_KEY: config.key,
-    })[0].options.key,
-    config.key
-  )
+  assert.equal(defaultSettings.enabled, false)
   for (const input of [
     { key: "tiny" },
     { storefrontUrl: "http://example.org" },
@@ -86,9 +87,7 @@ test("configuration opts in explicitly and constrains ownership, routes and tran
     { sitemapPath: "https://other.example/sitemap.xml" },
     { routes: { product: "//other.example/" } },
   ])
-    assert.throws(() =>
-      configuration({ storefrontUrl: origin, key: config.key, ...input })
-    )
+    assert.throws(() => settingsFrom({ ...settings, ...input }))
   for (const url of [
     "https://other.example/",
     "//other.example/x",
@@ -96,16 +95,24 @@ test("configuration opts in explicitly and constrains ownership, routes and tran
     "/p#fragment",
   ])
     assert.throws(() => siteUrl(origin, url))
-  const sent = []
   const response = {
-    setHeader: (...a) => sent.push(a),
-    type: (t) => ({ send: (v) => sent.push([t, v]) }),
+    setHeader() {},
+    type: () => ({ send: (v) => v }),
+    sendStatus: (s) => s,
   }
-  await GET({ scope: { resolve: () => ({ config }) } }, response)
-  assert.deepEqual(sent, [
-    ["Cache-Control", "no-cache"],
-    ["text/plain", config.key],
-  ])
+  const get = (key, host, active) =>
+    GET(
+      {
+        params: { key },
+        query: { origin: host },
+        scope: { resolve: () => ({ activeConfiguration: async () => active }) },
+      },
+      response
+    )
+  assert.equal(await get(config.key, origin, config), config.key)
+  assert.equal(await get("wrong-key", origin, config), 404)
+  assert.equal(await get(config.key, "https://other.example", config), 404)
+  assert.equal(await get(config.key, origin, null), 404)
 })
 test("reads namespaced sitemaps and ignores image extensions, decodes XML and follows same-site indexes", async () => {
   const index =
@@ -247,7 +254,13 @@ test("receipts, throttling and transport failures follow the IndexNow protocol",
 })
 test("catalog events resolve the current public product and its public listing paths", async () => {
   const sent = []
-  const service = { config, notify: (...a) => sent.push(a) }
+  const service = {
+    activeConfiguration: async () => config,
+    queueChanges: (c, ...a) => {
+      assert.equal(c, config)
+      sent.push(a)
+    },
+  }
   const product = {
     handle: "gw 1",
     categories: [
@@ -295,4 +308,33 @@ test("catalog events resolve the current public product and its public listing p
     [["/categories/wifi"]],
     [["/collections/gateways"]],
   ])
+})
+
+test("reads the exact bounded key file and treats expired or unreachable ownership as a failure", async () => {
+  const { verifyHostedKey } = require("../.medusa/server/src/lib/verify")
+  await verifyHostedKey(config, async (url, init) => {
+    assert.equal(url, config.keyLocation)
+    assert.equal(init.redirect, "error")
+    return new Response(config.key)
+  })
+  for (const body of [
+    config.key + "\n",
+    config.key.slice(1),
+    "",
+    "x".repeat(8192),
+  ])
+    await assert.rejects(
+      verifyHostedKey(config, async () => new Response(body)),
+      (e) => e.status === 422
+    )
+  await assert.rejects(
+    verifyHostedKey(config, async () => new Response(null, { status: 404 })),
+    (e) => e.status === 422
+  )
+  await assert.rejects(
+    verifyHostedKey(config, async () => {
+      throw Error("offline")
+    }),
+    (e) => e.status === 502
+  )
 })

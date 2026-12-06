@@ -30,14 +30,16 @@ export default async function catalogChanged({
   const id = event.data.id
   const catalog = container.resolve<IProductModuleService>(Modules.PRODUCT)
   const service = container.resolve<IndexNowService>(INDEXNOW)
-  const routes = service.config.routes
+  const config = await service.activeConfiguration()
+  if (!config) return
+  const routes = config.routes
   if (categoryEvents.includes(event.name)) {
     const [category] = await catalog.listProductCategories(
       { id, is_active: true, is_internal: false },
       { select: ["handle"] }
     )
     if (category)
-      await service.notify([
+      await service.queueChanges(config, [
         routes.product_category + encodeURIComponent(category.handle),
       ])
     return
@@ -48,7 +50,7 @@ export default async function catalogChanged({
       { select: ["handle"] }
     )
     if (collection)
-      await service.notify([
+      await service.queueChanges(config, [
         routes.product_collection + encodeURIComponent(collection.handle),
       ])
     return
@@ -77,7 +79,7 @@ export default async function catalogChanged({
     paths.push(
       routes.product_collection + encodeURIComponent(product.collection.handle)
     )
-  await service.notify(paths, productPath)
+  await service.queueChanges(config, paths, productPath)
 }
 
 export const config: SubscriberConfig = {

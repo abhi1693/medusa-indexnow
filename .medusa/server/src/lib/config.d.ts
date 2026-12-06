@@ -1,15 +1,25 @@
 export declare const INDEXNOW = "indexnow";
-export declare const KEY_PATH = "/indexnow-key.txt";
 export type CatalogEntity = "product" | "product_category" | "product_collection";
-export type Options = {
+export declare const defaultSettings: {
+    enabled: boolean;
     storefrontUrl: string;
     key: string;
-    sitemapPath?: string;
-    submitExisting?: boolean;
-    routes?: Partial<Record<CatalogEntity, string>>;
+    sitemapPath: string;
+    submitExisting: boolean;
+    routes: {
+        product: string;
+        product_category: string;
+        product_collection: string;
+    };
 };
+export type Settings = typeof defaultSettings;
+export declare class SettingsError extends Error {
+    readonly status: number;
+    constructor(message: string, status?: number);
+}
 export declare function siteUrl(origin: string, input: string): string;
-export declare function configuration(options: Options): {
+export declare function settingsFrom(input: unknown): Settings;
+export declare function configuration(settings: Settings): {
     origin: string;
     host: string;
     key: string;
@@ -23,7 +33,3 @@ export declare function configuration(options: Options): {
     };
 };
 export type Configuration = ReturnType<typeof configuration>;
-export declare function indexNowPlugins(env: NodeJS.ProcessEnv): {
-    resolve: string;
-    options: Options;
-}[];

@@ -3,6 +3,28 @@ const path = require("node:path")
 const { getResolvedPlugins } = require("@medusajs/framework/utils")
 exports.default = async ({ container }) => {
   const service = container.resolve("indexnow")
+  const defaults = await service.readSettings()
+  assert.equal(defaults.enabled, false)
+  assert.equal(defaults.revision, 0)
+  await service.notify(["/a"])
+  assert.equal((await service.listIndexnowChanges({})).length, 0)
+  const initial = await service.saveSettings(
+    {
+      ...defaults,
+      enabled: true,
+      storefrontUrl: "https://shop.example",
+      key: "initial-key",
+    },
+    "fixture-staff"
+  )
+  await assert.rejects(
+    service.saveSettings({ ...initial, revision: 0 }, "fixture-staff"),
+    /Reload/
+  )
+  await service.saveSettings(
+    { ...initial, key: "isolated-key" },
+    "fixture-staff"
+  )
   const plugins = await getResolvedPlugins(
     process.cwd(),
     require("./medusa-config")
@@ -18,6 +40,7 @@ exports.default = async ({ container }) => {
   let status = 200
   const nativeFetch = globalThis.fetch
   globalThis.fetch = async (url, init) => {
+    if (url === host + "/isolated-key.txt") return new Response("isolated-key")
     if (url === host + "/sitemap.xml")
       return new Response(
         "<urlset>" +
@@ -26,10 +49,17 @@ exports.default = async ({ container }) => {
       )
     if (url !== "https://api.indexnow.org/indexnow")
       throw Error("Unexpected transport: " + url)
-    batches.push(JSON.parse(init.body).urlList.sort())
+    const body = JSON.parse(init.body)
+    assert.equal(body.key, "isolated-key")
+    assert.equal(body.keyLocation, host + "/isolated-key.txt")
+    batches.push(body.urlList.sort())
     return new Response(null, { status })
   }
   try {
+    const settings = await service.readSettings()
+    const proof = await service.verifySettings(settings.revision)
+    assert.equal((await service.readSettings()).verifiedAt, proof.verifiedAt)
+    await assert.rejects(service.verifySettings(0), /Save and enable/)
     await job(container)
     assert.equal(batches.length, 0)
     await service.notify([

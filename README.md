@@ -12,35 +12,21 @@ npm install @abhi1693/medusa-indexnow
 
 ```ts
 import { defineConfig } from "@medusajs/framework/utils"
-import { indexNowPlugins } from "@abhi1693/medusa-indexnow"
 
 export default defineConfig({
-  plugins: [...indexNowPlugins(process.env)],
+  plugins: ["@abhi1693/medusa-indexnow"],
 })
 ```
 
-Set `INDEXNOW_ENABLED=true`, `INDEXNOW_STOREFRONT_URL=https://shop.example.com`, and `INDEXNOW_KEY` in the enabled backend and worker. Generate the ownership key once, for example with `openssl rand -hex 16`. The verification file is public by design. Run `npx medusa db:migrate` and start the worker. An omitted enable flag leaves the plugin unregistered.
+Run `npx medusa db:migrate` and start the backend and worker. In **Settings → IndexNow → Configure connection**, enter your public HTTPS storefront origin and paste an IndexNow ownership key or select **Generate key**. Enable notifications and save. The Submissions card has its own Edit action for the sitemap path, catalog route prefixes and whether to submit existing URLs on the first scan. Both cards use summary rows and drawer editors with discard and stale-edit recovery. PostgreSQL stores the settings. Saving or rotating the key takes effect without restarting processes.
 
-The plugin serves the UTF-8 key at `/indexnow-key.txt` on Medusa. **IndexNow must be able to read that file on the public storefront host.** If the frontend is served separately, serve the same key at that path or proxy that exact path to the backend. Confirm that a public GET returns HTTP 200 and the key alone. The storefront also needs to serve a valid public sitemap. Its URLs, child sitemaps, verification file and configured origin must share the same HTTPS origin.
+Serve the URL displayed in **Published key location** on the storefront. For example, the key `example-key` belongs at `https://shop.example.com/example-key.txt`. Proxy matching root key files to Medusa's public `GET /indexnow/verification/{key}?origin={storefrontOrigin}`, with the configured public origin supplied by the storefront. Return its UTF-8 plain-text body and status with caching disabled. A disabled integration, different origin or old key returns 404. Use **Verify hosted key** on the Connection card to test the actual storefront response. The card records the verification time for the current settings. Each IndexNow POST includes the matching storefront URL as `keyLocation`. [IndexNow protocol](https://www.indexnow.org/documentation)
 
-For custom routes, supply options directly instead of the environment helper.
-
-```ts
-{
-  resolve: "@abhi1693/medusa-indexnow",
-  options: {
-    storefrontUrl: "https://shop.example.com",
-    key: process.env.INDEXNOW_KEY,
-    sitemapPath: "/sitemap.xml",
-    routes: { product: "/products/", product_category: "/categories/", product_collection: "/collections/" },
-    submitExisting: false,
-  },
-}
-```
+The settings endpoints under `/admin/indexnow/settings` require an authenticated staff user. Uniek maps reads to `settings.view` and writes to both `settings.view` and `settings.manage`, as it does for Shiprocket. Other stores can supply the optional `canManage(request)` permission callback and apply their own read policy. Configure a shared Medusa lock provider for multi-worker installations. The optional plugin option `lockProvider` selects an installed infrastructure provider.
 
 ## What gets submitted
 
-- On the first successful scan, the worker records the existing URLs. Set `submitExisting: true` before the first scan if the existing pages should also be submitted. Later scans compare URLs and their real `lastmod` values. The reader supports standard sitemap indexes and URL sets, including namespaced image extensions. A failed child sitemap or malformed document aborts the scan before any removal is submitted.
+- On the first successful scan, the worker records the existing URLs. Enable **Submit existing URLs** before the first scan if the existing pages should also be submitted. Later scans compare URLs and their real `lastmod` values. The reader supports standard sitemap indexes and URL sets, including namespaced image extensions. A failed child sitemap or malformed document aborts the scan before any removal is submitted.
 - Native product and variant changes flag the product, product directory and current public category and collection paths. A product outside the public sitemap cannot cause its listing paths to be submitted unless it was previously public. Category and collection events flag their current pages. Renames submit both the previously recorded URL and the new one. A deleted or unpublished URL is detected when it leaves the sitemap.
 - For CMS, custom pricing workflows or other changes without a sitemap date, record the affected public paths at the point where the change commits. This is a server-side API on the module:
 

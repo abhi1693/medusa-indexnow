@@ -89,9 +89,9 @@ async function run() {
       const deadline = Date.now() + 60000
       let response
       while (Date.now() < deadline && server.exitCode === null) {
-        response = await fetch("http://127.0.0.1:9028/indexnow-key.txt").catch(
-          () => null
-        )
+        response = await fetch(
+          "http://127.0.0.1:9028/indexnow/verification/isolated-key?origin=https://shop.example"
+        ).catch(() => null)
         if (response) break
         await new Promise((resolve) => setTimeout(resolve, 200))
       }
@@ -99,7 +99,26 @@ async function run() {
       assert.equal(response?.status, 200)
       assert.match(response.headers.get("content-type"), /text\/plain/)
       assert.equal(await response.text(), "isolated-key")
-      console.log("Native verification route returned the ownership key")
+      for (const method of ["GET", "POST"])
+        assert.equal(
+          (
+            await fetch("http://127.0.0.1:9028/admin/indexnow/settings", {
+              method,
+            })
+          ).status,
+          401
+        )
+      assert.equal(
+        (
+          await fetch(
+            "http://127.0.0.1:9028/indexnow/verification/initial-key?origin=https://shop.example"
+          )
+        ).status,
+        404
+      )
+      console.log(
+        "Native verification serves the active key and Admin settings require authentication"
+      )
     } finally {
       server.kill("SIGTERM")
       await stopped

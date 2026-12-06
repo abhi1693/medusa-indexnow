@@ -19,10 +19,5 @@ module.exports = defineConfig({
     },
   },
   admin: { disable: true },
-  plugins: [
-    {
-      resolve: "@abhi1693/medusa-indexnow",
-      options: { storefrontUrl: "https://shop.example", key: "isolated-key" },
-    },
-  ],
+  plugins: ["@abhi1693/medusa-indexnow"],
 })

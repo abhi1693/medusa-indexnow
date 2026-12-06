@@ -1,68 +1,114 @@
 export const INDEXNOW = "indexnow"
-export const KEY_PATH = "/indexnow-key.txt"
 export type CatalogEntity =
   | "product"
   | "product_category"
   | "product_collection"
-export type Options = {
-  storefrontUrl: string
-  key: string
-  sitemapPath?: string
-  submitExisting?: boolean
-  routes?: Partial<Record<CatalogEntity, string>>
+
+export const defaultSettings = {
+  enabled: false,
+  storefrontUrl: "",
+  key: "",
+  sitemapPath: "/sitemap.xml",
+  submitExisting: false,
+  routes: {
+    product: "/products/",
+    product_category: "/categories/",
+    product_collection: "/collections/",
+  },
+}
+export type Settings = typeof defaultSettings
+export class SettingsError extends Error {
+  constructor(
+    message: string,
+    readonly status = 400
+  ) {
+    super(message)
+  }
 }
 
 export function siteUrl(origin: string, input: string) {
   const url = new URL(input, origin)
   if (url.origin !== origin || url.username || url.password || url.hash)
-    throw new Error("IndexNow URL must belong to the configured storefront")
+    throw new SettingsError(
+      "IndexNow URL must belong to the configured storefront"
+    )
   return url.href
 }
-
-export function configuration(options: Options) {
-  const site = new URL(options.storefrontUrl)
-  if (site.protocol !== "https:" || site.href !== site.origin + "/")
-    throw new Error("IndexNow storefrontUrl must be a public HTTPS origin")
+function requiredString(value: unknown) {
+  if (typeof value !== "string")
+    throw new SettingsError("Invalid IndexNow settings")
+  return value.trim()
+}
+function path(value: unknown, directory: boolean) {
+  const input = requiredString(value)
   if (
-    typeof options.key !== "string" ||
-    options.key.length < 8 ||
-    options.key.length > 128 ||
-    /[^A-Za-z0-9-]/.test(options.key)
+    !input.startsWith("/") ||
+    input.startsWith("//") ||
+    /[?#\\\s]/.test(input) ||
+    new URL(input, "https://example.org").pathname !== input ||
+    (directory && !input.endsWith("/"))
   )
-    throw new Error(
-      "IndexNow key must contain 8 to 128 letters, numbers or hyphens"
+    throw new SettingsError(
+      directory
+        ? "Route prefixes must start and end with a slash."
+        : "Enter a storefront sitemap path starting with a slash."
     )
-  const routes = {
-    product: "/products/",
-    product_category: "/categories/",
-    product_collection: "/collections/",
-    ...options.routes,
-  }
-  for (const prefix of Object.values(routes)) {
-    if (!prefix.startsWith("/") || !prefix.endsWith("/") || /[?#]/.test(prefix))
-      throw new Error(
-        "IndexNow route prefixes must be storefront directory paths"
+  return input
+}
+export function settingsFrom(input: unknown): Settings {
+  if (!input || typeof input !== "object")
+    throw new SettingsError("Invalid IndexNow settings")
+  const data = input as Partial<Settings>
+  if (
+    typeof data.enabled !== "boolean" ||
+    typeof data.submitExisting !== "boolean"
+  )
+    throw new SettingsError("Invalid IndexNow switches.")
+  let storefrontUrl = requiredString(data.storefrontUrl)
+  if (storefrontUrl || data.enabled) {
+    if (!URL.canParse(storefrontUrl))
+      throw new SettingsError("Enter the storefront HTTPS origin.")
+    const url = new URL(storefrontUrl)
+    if (url.protocol !== "https:" || url.href !== url.origin + "/")
+      throw new SettingsError(
+        "Enter the storefront HTTPS origin without a path."
       )
-    siteUrl(site.origin, prefix)
+    storefrontUrl = url.origin
   }
+  const key = requiredString(data.key)
+  if ((key || data.enabled) && !/^[A-Za-z0-9-]{8,128}$/.test(key))
+    throw new SettingsError(
+      "The ownership key must contain 8 to 128 letters, numbers or hyphens."
+    )
   return {
-    origin: site.origin,
-    host: site.host,
-    key: options.key,
-    keyLocation: siteUrl(site.origin, KEY_PATH),
-    sitemap: siteUrl(site.origin, options.sitemapPath ?? "/sitemap.xml"),
-    submitExisting: options.submitExisting === true,
+    enabled: data.enabled,
+    storefrontUrl,
+    key,
+    submitExisting: data.submitExisting,
+    sitemapPath: path(data.sitemapPath, false),
+    routes: {
+      product: path(data.routes?.product, true),
+      product_category: path(data.routes?.product_category, true),
+      product_collection: path(data.routes?.product_collection, true),
+    },
+  }
+}
+export function configuration(settings: Settings) {
+  const {
+    storefrontUrl: origin,
+    key,
+    sitemapPath,
+    submitExisting,
+    routes,
+  } = settings
+  return {
+    origin,
+    host: new URL(origin).host,
+    key,
+    keyLocation: siteUrl(origin, "/" + key + ".txt"),
+    sitemap: siteUrl(origin, sitemapPath),
+    submitExisting,
     routes,
   }
 }
 export type Configuration = ReturnType<typeof configuration>
-
-export function indexNowPlugins(env: NodeJS.ProcessEnv) {
-  if (env.INDEXNOW_ENABLED !== "true") return []
-  const options: Options = {
-    storefrontUrl: env.INDEXNOW_STOREFRONT_URL ?? "",
-    key: env.INDEXNOW_KEY ?? "",
-  }
-  configuration(options)
-  return [{ resolve: "@abhi1693/medusa-indexnow", options }]
-}

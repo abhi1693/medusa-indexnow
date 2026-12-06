@@ -6,7 +6,8 @@ export async function reconcile(
   service: IndexnowService,
   request: typeof fetch = fetch
 ) {
-  const config = service.config
+  const config = await service.activeConfiguration()
+  if (!config) return 0
   const id = config.origin
   const [previous] = await service.listIndexnowSites({ id })
   if (previous?.retry_at && previous.retry_at.getTime() > Date.now()) return 0

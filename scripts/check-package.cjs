@@ -35,12 +35,8 @@ async function check() {
       ...manifest.config.release.requiredFiles,
     ])
       assert.ok(files.has(file), file)
-    const { indexNowPlugins } = load(manifest.name)
-    const plugins = indexNowPlugins({
-      INDEXNOW_ENABLED: "true",
-      INDEXNOW_STOREFRONT_URL: "https://fixture.example",
-      INDEXNOW_KEY: "fixture-key",
-    })
+    const plugins = [manifest.name]
+    assert.ok(load.resolve(manifest.name + "/admin").endsWith("index.js"))
     const [plugin] = await getResolvedPlugins(dir, { plugins })
     assert.equal(plugin.modules.length, 1)
     assert.ok(load(plugin.modules[0].resolve).default)
@@ -50,7 +46,9 @@ async function check() {
         "function"
       )
     assert.equal(
-      typeof load(path.join(plugin.resolve, "api/indexnow-key.txt/route")).GET,
+      typeof load(
+        path.join(plugin.resolve, "api/indexnow/verification/[key]/route")
+      ).GET,
       "function"
     )
     console.log(

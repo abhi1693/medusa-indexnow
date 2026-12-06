@@ -29,6 +29,20 @@ declare const _default: import("@medusajs/types").ModuleExports<typeof IndexnowS
                 primaryKey: "id";
             };
         };
+        readonly indexnowSettings: {
+            id: {
+                serviceName: "indexnow";
+                field: "indexnowSettings";
+                linkable: "indexnow_settings_id";
+                primaryKey: "id";
+            };
+            toJSON: () => {
+                serviceName: "indexnow";
+                field: "indexnowSettings";
+                linkable: "indexnow_settings_id";
+                primaryKey: "id";
+            };
+        };
     };
 };
 export default _default;

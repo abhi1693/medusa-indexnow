@@ -13,17 +13,74 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 const utils_1 = require("@medusajs/framework/utils");
+const verify_1 = require("../../lib/verify");
 const indexnow_site_1 = require("./models/indexnow-site");
 const indexnow_change_1 = require("./models/indexnow-change");
+const indexnow_settings_1 = require("./models/indexnow-settings");
 const config_1 = require("../../lib/config");
 class IndexnowService extends (0, utils_1.MedusaService)({
     IndexnowSite: indexnow_site_1.IndexnowSite,
     IndexnowChange: indexnow_change_1.IndexnowChange,
+    IndexnowSettings: indexnow_settings_1.IndexnowSettings,
 }) {
-    config;
-    constructor(container, options) {
+    manager;
+    canManage;
+    lockProvider;
+    constructor(container, options = {}) {
         super(container);
-        this.config = (0, config_1.configuration)(options);
+        this.manager = container.manager;
+        this.canManage = options.canManage;
+        this.lockProvider = options.lockProvider;
+    }
+    async readSettings() {
+        const [row] = await this.listIndexnowSettings({ id: "default" });
+        if (!row)
+            throw new Error("IndexNow settings are missing. Run database migrations.");
+        return {
+            revision: row.revision,
+            verifiedAt: row.verified_at?.toISOString() ?? null,
+            ...(0, config_1.settingsFrom)(row.data),
+        };
+    }
+    async activeConfiguration() {
+        const settings = await this.readSettings();
+        return settings.enabled ? (0, config_1.configuration)(settings) : null;
+    }
+    // HTTP writers and reconciliation hold the same native locking-module lock.
+    async saveSettings(input, actor) {
+        const settings = (0, config_1.settingsFrom)(input);
+        const revision = input.revision;
+        if (typeof revision !== "number" ||
+            !Number.isSafeInteger(revision) ||
+            revision < 0)
+            throw new config_1.SettingsError("Invalid settings revision.");
+        const changed = await this.manager
+            .getKnex()("indexnow_settings")
+            .where({ id: "default", revision })
+            .update({
+            data: JSON.stringify(settings),
+            revision: revision + 1,
+            updated_by: actor,
+            verified_at: null,
+            updated_at: new Date(),
+        });
+        if (!changed)
+            throw new config_1.SettingsError("Settings changed. Reload before saving.", 409);
+        return { revision: revision + 1, verifiedAt: null, ...settings };
+    }
+    async verifySettings(revision) {
+        const settings = await this.readSettings();
+        if (!settings.enabled || settings.revision !== revision)
+            throw new config_1.SettingsError("Save and enable the current connection before verifying.", 409);
+        await (0, verify_1.verifyHostedKey)((0, config_1.configuration)(settings));
+        const verifiedAt = new Date();
+        const changed = await this.manager
+            .getKnex()("indexnow_settings")
+            .where({ id: "default", revision })
+            .update({ verified_at: verifiedAt });
+        if (!changed)
+            throw new config_1.SettingsError("Settings changed. Reload before verifying.", 409);
+        return { verifiedAt: verifiedAt.toISOString(), revision };
     }
     async acknowledge(id, pages, receipts, context = {}) {
         await this.updateIndexnowSites({ id, pages, retry_at: null }, context);
@@ -31,11 +88,16 @@ class IndexnowService extends (0, utils_1.MedusaService)({
             await this.deleteIndexnowChanges(receipts, context);
     }
     async notify(paths, subject) {
-        const urls = new Set(paths.map((path) => (0, config_1.siteUrl)(this.config.origin, path)));
-        const required = subject ? (0, config_1.siteUrl)(this.config.origin, subject) : null;
+        const config = await this.activeConfiguration();
+        if (config)
+            await this.queueChanges(config, paths, subject);
+    }
+    async queueChanges(config, paths, subject) {
+        const urls = new Set(paths.map((path) => (0, config_1.siteUrl)(config.origin, path)));
+        const required = subject ? (0, config_1.siteUrl)(config.origin, subject) : null;
         if (urls.size)
             await this.createIndexnowChanges(Array.from(urls, (url) => ({
-                site_id: this.config.origin,
+                site_id: config.origin,
                 url,
                 subject: required,
             })));
@@ -49,4 +111,4 @@ __decorate([
     __metadata("design:paramtypes", [String, String, Array, Object]),
     __metadata("design:returntype", Promise)
 ], IndexnowService.prototype, "acknowledge", null);
-//# sourceMappingURL=data:application/json;base64,eyJ2ZXJzaW9uIjozLCJmaWxlIjoic2VydmljZS5qcyIsInNvdXJjZVJvb3QiOiIiLCJzb3VyY2VzIjpbIi4uLy4uLy4uLy4uLy4uL3NyYy9tb2R1bGVzL2luZGV4bm93L3NlcnZpY2UudHMiXSwibmFtZXMiOltdLCJtYXBwaW5ncyI6Ijs7Ozs7Ozs7Ozs7Ozs7QUFDQSxxREFJa0M7QUFDbEMsMERBQXFEO0FBQ3JELDhEQUF5RDtBQUN6RCw2Q0FBdUU7QUFFdkUsTUFBcUIsZUFBZ0IsU0FBUSxJQUFBLHFCQUFhLEVBQUM7SUFDekQsWUFBWSxFQUFaLDRCQUFZO0lBQ1osY0FBYyxFQUFkLGdDQUFjO0NBQ2YsQ0FBQztJQUNTLE1BQU0sQ0FBQTtJQUNmLFlBQVksU0FBa0MsRUFBRSxPQUFnQjtRQUM5RCxLQUFLLENBQUMsU0FBUyxDQUFDLENBQUE7UUFDaEIsSUFBSSxDQUFDLE1BQU0sR0FBRyxJQUFBLHNCQUFhLEVBQUMsT0FBTyxDQUFDLENBQUE7SUFDdEMsQ0FBQztJQUVLLEFBQU4sS0FBSyxDQUFDLFdBQVcsQ0FDZixFQUFVLEVBQ1YsS0FBYSxFQUNiLFFBQWtCLEVBQ0QsVUFBbUIsRUFBRTtRQUV0QyxNQUFNLElBQUksQ0FBQyxtQkFBbUIsQ0FBQyxFQUFFLEVBQUUsRUFBRSxLQUFLLEVBQUUsUUFBUSxFQUFFLElBQUksRUFBRSxFQUFFLE9BQU8sQ0FBQyxDQUFBO1FBQ3RFLElBQUksUUFBUSxDQUFDLE1BQU07WUFBRSxNQUFNLElBQUksQ0FBQyxxQkFBcUIsQ0FBQyxRQUFRLEVBQUUsT0FBTyxDQUFDLENBQUE7SUFDMUUsQ0FBQztJQUVELEtBQUssQ0FBQyxNQUFNLENBQUMsS0FBZSxFQUFFLE9BQWdCO1FBQzVDLE1BQU0sSUFBSSxHQUFHLElBQUksR0FBRyxDQUFDLEtBQUssQ0FBQyxHQUFHLENBQUMsQ0FBQyxJQUFJLEVBQUUsRUFBRSxDQUFDLElBQUEsZ0JBQU8sRUFBQyxJQUFJLENBQUMsTUFBTSxDQUFDLE1BQU0sRUFBRSxJQUFJLENBQUMsQ0FBQyxDQUFDLENBQUE7UUFDNUUsTUFBTSxRQUFRLEdBQUcsT0FBTyxDQUFDLENBQUMsQ0FBQyxJQUFBLGdCQUFPLEVBQUMsSUFBSSxDQUFDLE1BQU0sQ0FBQyxNQUFNLEVBQUUsT0FBTyxDQUFDLENBQUMsQ0FBQyxDQUFDLElBQUksQ0FBQTtRQUN0RSxJQUFJLElBQUksQ0FBQyxJQUFJO1lBQ1gsTUFBTSxJQUFJLENBQUMscUJBQXFCLENBQzlCLEtBQUssQ0FBQyxJQUFJLENBQUMsSUFBSSxFQUFFLENBQUMsR0FBRyxFQUFFLEVBQUUsQ0FBQyxDQUFDO2dCQUN6QixPQUFPLEVBQUUsSUFBSSxDQUFDLE1BQU0sQ0FBQyxNQUFNO2dCQUMzQixHQUFHO2dCQUNILE9BQU8sRUFBRSxRQUFRO2FBQ2xCLENBQUMsQ0FBQyxDQUNKLENBQUE7SUFDTCxDQUFDO0NBQ0Y7QUFoQ0Qsa0NBZ0NDO0FBdEJPO0lBREwsSUFBQSxnQ0FBd0IsR0FBRTtJQUt4QixXQUFBLElBQUEscUJBQWEsR0FBRSxDQUFBOzs7O2tEQUlqQiJ9
+//# sourceMappingURL=data:application/json;base64,eyJ2ZXJzaW9uIjozLCJmaWxlIjoic2VydmljZS5qcyIsInNvdXJjZVJvb3QiOiIiLCJzb3VyY2VzIjpbIi4uLy4uLy4uLy4uLy4uL3NyYy9tb2R1bGVzL2luZGV4bm93L3NlcnZpY2UudHMiXSwibmFtZXMiOltdLCJtYXBwaW5ncyI6Ijs7Ozs7Ozs7Ozs7Ozs7QUFHQSxxREFJa0M7QUFDbEMsNkNBQWtEO0FBQ2xELDBEQUFxRDtBQUNyRCw4REFBeUQ7QUFDekQsa0VBQTZEO0FBQzdELDZDQU15QjtBQUV6QixNQUFxQixlQUFnQixTQUFRLElBQUEscUJBQWEsRUFBQztJQUN6RCxZQUFZLEVBQVosNEJBQVk7SUFDWixjQUFjLEVBQWQsZ0NBQWM7SUFDZCxnQkFBZ0IsRUFBaEIsb0NBQWdCO0NBQ2pCLENBQUM7SUFDaUIsT0FBTyxDQUFlO0lBQzlCLFNBQVMsQ0FBd0Q7SUFDakUsWUFBWSxDQUFTO0lBQzlCLFlBQ0UsU0FBK0QsRUFDL0QsVUFHSSxFQUFFO1FBRU4sS0FBSyxDQUFDLFNBQVMsQ0FBQyxDQUFBO1FBQ2hCLElBQUksQ0FBQyxPQUFPLEdBQUcsU0FBUyxDQUFDLE9BQU8sQ0FBQTtRQUNoQyxJQUFJLENBQUMsU0FBUyxHQUFHLE9BQU8sQ0FBQyxTQUFTLENBQUE7UUFDbEMsSUFBSSxDQUFDLFlBQVksR0FBRyxPQUFPLENBQUMsWUFBWSxDQUFBO0lBQzFDLENBQUM7SUFFRCxLQUFLLENBQUMsWUFBWTtRQUNoQixNQUFNLENBQUMsR0FBRyxDQUFDLEdBQUcsTUFBTSxJQUFJLENBQUMsb0JBQW9CLENBQUMsRUFBRSxFQUFFLEVBQUUsU0FBUyxFQUFFLENBQUMsQ0FBQTtRQUNoRSxJQUFJLENBQUMsR0FBRztZQUNOLE1BQU0sSUFBSSxLQUFLLENBQUMseURBQXlELENBQUMsQ0FBQTtRQUM1RSxPQUFPO1lBQ0wsUUFBUSxFQUFFLEdBQUcsQ0FBQyxRQUFRO1lBQ3RCLFVBQVUsRUFBRSxHQUFHLENBQUMsV0FBVyxFQUFFLFdBQVcsRUFBRSxJQUFJLElBQUk7WUFDbEQsR0FBRyxJQUFBLHFCQUFZLEVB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
