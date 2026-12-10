@@ -46,7 +46,7 @@
   "devDependencies": {
     "@medusajs/cli": "2.22.4",
     "@medusajs/framework": "2.22.4",
-    "@medusajs/medusa": "2.22.4",
+    "@medusajs/medusa": "2.23.2",
     "@swc/core": "1.16.22",
     "@types/node": "24.19.2",
     "prettier": "3.8.1",
