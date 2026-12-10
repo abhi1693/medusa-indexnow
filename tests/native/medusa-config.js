@@ -19,5 +19,15 @@ module.exports = defineConfig({
     },
   },
   admin: { disable: true },
-  plugins: ["@abhi1693/medusa-indexnow"],
+  plugins: [
+    {
+      resolve: "@abhi1693/medusa-indexnow",
+      options: {
+        developmentHttpOrigins: [
+          "http://localhost:3000",
+          "http://192.168.1.101:3000",
+        ],
+      },
+    },
+  ],
 })

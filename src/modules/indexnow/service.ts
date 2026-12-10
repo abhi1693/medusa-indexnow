@@ -24,19 +24,41 @@ export default class IndexnowService extends MedusaService({
   IndexnowSettings,
 }) {
   private readonly manager: EntityManager
+  private readonly developmentHttpOrigins: Set<string>
   readonly canManage?: (req: AuthenticatedMedusaRequest) => Promise<boolean>
   readonly lockProvider?: string
   constructor(
     container: Record<string, unknown> & { manager: EntityManager },
     options: {
       lockProvider?: string
+      developmentHttpOrigins?: string[]
       canManage?: (req: AuthenticatedMedusaRequest) => Promise<boolean>
     } = {}
   ) {
     super(container)
     this.manager = container.manager
+    this.developmentHttpOrigins = new Set(
+      process.env.NODE_ENV === "development"
+        ? options.developmentHttpOrigins?.map((origin) =>
+            origin.trim().replace(/\/$/, "")
+          )
+        : []
+    )
     this.canManage = options.canManage
     this.lockProvider = options.lockProvider
+  }
+  private allowsOrigin(origin: string) {
+    return (
+      !origin.startsWith("http:") || this.developmentHttpOrigins.has(origin)
+    )
+  }
+  private requireAllowedOrigin(origin: string) {
+    if (!this.allowsOrigin(origin))
+      throw new SettingsError(
+        this.developmentHttpOrigins.size
+          ? "Use HTTPS or a configured development HTTP storefront origin."
+          : "Use HTTPS for the storefront origin."
+      )
   }
 
   async readSettings() {
@@ -51,11 +73,14 @@ export default class IndexnowService extends MedusaService({
   }
   async activeConfiguration() {
     const settings = await this.readSettings()
-    return settings.enabled ? configuration(settings) : null
+    return settings.enabled && this.allowsOrigin(settings.storefrontUrl)
+      ? configuration(settings)
+      : null
   }
   // HTTP writers and reconciliation hold the same native locking-module lock.
   async saveSettings(input: unknown, actor: string) {
     const settings = settingsFrom(input)
+    this.requireAllowedOrigin(settings.storefrontUrl)
     const revision = (input as { revision?: number }).revision
     if (
       typeof revision !== "number" ||
@@ -84,6 +109,7 @@ export default class IndexnowService extends MedusaService({
         "Save and enable the current connection before verifying.",
         409
       )
+    this.requireAllowedOrigin(settings.storefrontUrl)
     await verifyHostedKey(configuration(settings))
     const verifiedAt = new Date()
     const changed = await this.manager

@@ -66,14 +66,12 @@ export function settingsFrom(input: unknown): Settings {
     throw new SettingsError("Invalid IndexNow switches.")
   let storefrontUrl = requiredString(data.storefrontUrl)
   if (storefrontUrl || data.enabled) {
-    if (!URL.canParse(storefrontUrl))
-      throw new SettingsError("Enter the storefront HTTPS origin.")
-    const url = new URL(storefrontUrl)
-    if (url.protocol !== "https:" || url.href !== url.origin + "/")
-      throw new SettingsError(
-        "Enter the storefront HTTPS origin without a path."
-      )
-    storefrontUrl = url.origin
+    if (
+      !/^https?:\/\/[^/?#@\\\s]+\/?$/i.test(storefrontUrl) ||
+      !URL.canParse(storefrontUrl)
+    )
+      throw new SettingsError("Enter the storefront origin without a path.")
+    storefrontUrl = new URL(storefrontUrl).origin
   }
   const key = requiredString(data.key)
   if ((key || data.enabled) && !/^[A-Za-z0-9-]{8,128}$/.test(key))

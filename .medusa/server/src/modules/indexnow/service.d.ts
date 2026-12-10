@@ -24,14 +24,18 @@ declare const IndexnowService_base: import("@medusajs/framework/utils").MedusaSe
 }>>;
 export default class IndexnowService extends IndexnowService_base {
     private readonly manager;
+    private readonly developmentHttpOrigins;
     readonly canManage?: (req: AuthenticatedMedusaRequest) => Promise<boolean>;
     readonly lockProvider?: string;
     constructor(container: Record<string, unknown> & {
         manager: EntityManager;
     }, options?: {
         lockProvider?: string;
+        developmentHttpOrigins?: string[];
         canManage?: (req: AuthenticatedMedusaRequest) => Promise<boolean>;
     });
+    private allowsOrigin;
+    private requireAllowedOrigin;
     readSettings(): Promise<{
         enabled: boolean;
         storefrontUrl: string;

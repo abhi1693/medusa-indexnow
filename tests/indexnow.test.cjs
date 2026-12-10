@@ -82,7 +82,11 @@ test("configuration opts in explicitly and constrains ownership, routes and tran
   assert.equal(defaultSettings.enabled, false)
   for (const input of [
     { key: "tiny" },
-    { storefrontUrl: "http://example.org" },
+    { storefrontUrl: "ftp://example.org" },
+    { storefrontUrl: origin + "/a/.." },
+    { storefrontUrl: "http://staff@localhost:3000" },
+    { storefrontUrl: "http://localhost:3000?preview" },
+    { storefrontUrl: "http://localhost:3000/#preview" },
     { storefrontUrl: origin + "/shop" },
     { sitemapPath: "https://other.example/sitemap.xml" },
     { routes: { product: "//other.example/" } },

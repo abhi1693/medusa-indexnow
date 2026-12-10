@@ -51,7 +51,7 @@ async function run() {
     ])
     fs.mkdirSync(path.join(root, "src"))
     fs.writeFileSync(path.join(root, "src", "index.ts"), "export {}\n")
-    for (const file of ["medusa-config.js", "verify.js"])
+    for (const file of ["medusa-config.js", "verify.js", "verify-origins.js"])
       fs.copyFileSync(path.join(__dirname, file), path.join(root, file))
     fs.writeFileSync(
       path.join(root, "package.json"),
@@ -62,13 +62,19 @@ async function run() {
       path.join(root, "tsconfig.json")
     )
     url.pathname = "/" + name
-    for (const args of [["build"], ["db:migrate"], ["exec", "./verify.js"]]) {
+    for (const [mode, ...args] of [
+      ["test", "build"],
+      ["test", "db:migrate"],
+      ["test", "exec", "./verify.js"],
+      ["development", "exec", "./verify-origins.js"],
+      ["production", "exec", "./verify-origins.js"],
+    ]) {
       const result = spawnSync(
         process.execPath,
         [require.resolve("@medusajs/cli/cli.js"), ...args],
         {
           cwd: root,
-          env: { ...process.env, DATABASE_URL: url.href },
+          env: { ...process.env, NODE_ENV: mode, DATABASE_URL: url.href },
           stdio: "inherit",
         }
       )
