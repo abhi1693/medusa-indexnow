@@ -1,0 +1,8 @@
+node_modules/
+.medusa/*
+!.medusa/server/
+.medusa/server/*
+!.medusa/server/src/
+*.tgz
+.package-test-*/
+.env

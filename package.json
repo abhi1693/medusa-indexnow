@@ -1,0 +1,100 @@
+{
+  "name": "@abhi1693/medusa-indexnow",
+  "version": "0.0.1",
+  "description": "Notify IndexNow when public Medusa storefront URLs change.",
+  "keywords": [
+    "medusa-v2",
+    "medusa-plugin-integration",
+    "medusa-plugin-other",
+    "indexnow",
+    "seo"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/abhi1693/medusa-indexnow.git"
+  },
+  "main": "./.medusa/server/src/index.js",
+  "types": "./.medusa/server/src/index.d.ts",
+  "files": [
+    ".medusa/server/src",
+    "docs",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "medusa plugin:build",
+    "test": "node --test tests/*.test.cjs",
+    "check:package": "node scripts/check-package.cjs",
+    "prepack": "npm run build",
+    "format:check": "prettier --check src tests scripts",
+    "format": "prettier --write src tests scripts"
+  },
+  "peerDependencies": {
+    "@medusajs/framework": "2.22.4",
+    "@medusajs/admin-sdk": "2.22.4",
+    "@medusajs/js-sdk": "2.22.4",
+    "@medusajs/ui": "4.2.11",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "@medusajs/icons": "2.22.4",
+    "@tanstack/react-query": "^5.64.2"
+  },
+  "devDependencies": {
+    "@medusajs/cli": "2.22.4",
+    "@medusajs/framework": "2.22.4",
+    "@medusajs/medusa": "2.22.4",
+    "@swc/core": "1.16.22",
+    "@types/node": "24.19.2",
+    "prettier": "3.8.1",
+    "ts-node": "10.9.2",
+    "typescript": "5.9.3",
+    "@medusajs/admin-sdk": "2.22.4",
+    "@medusajs/js-sdk": "2.22.4",
+    "@medusajs/ui": "4.2.11",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "@types/react": "18.3.31",
+    "@types/react-dom": "18.3.7",
+    "@medusajs/icons": "2.22.4",
+    "@tanstack/react-query": "5.64.2"
+  },
+  "license": "MIT",
+  "author": "Abhimanyu Saharan (https://github.com/abhi1693)",
+  "homepage": "https://github.com/abhi1693/medusa-indexnow#readme",
+  "bugs": {
+    "url": "https://github.com/abhi1693/medusa-indexnow/issues"
+  },
+  "exports": {
+    ".": {
+      "types": "./.medusa/server/src/index.d.ts",
+      "default": "./.medusa/server/src/index.js"
+    },
+    "./package.json": "./package.json",
+    "./.medusa/server/src/modules/*": "./.medusa/server/src/modules/*/index.js",
+    "./admin": {
+      "import": "./.medusa/server/src/admin/index.mjs",
+      "require": "./.medusa/server/src/admin/index.js"
+    }
+  },
+  "dependencies": {
+    "saxes": "6.0.0"
+  },
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "config": {
+    "release": {
+      "requiredFiles": [
+        "docs/releases/0.0.1.md",
+        ".medusa/server/src/jobs/notify-indexnow.js",
+        ".medusa/server/src/modules/indexnow/index.js",
+        ".medusa/server/src/admin/index.mjs",
+        ".medusa/server/src/api/admin/indexnow/settings/route.js"
+      ]
+    }
+  }
+}

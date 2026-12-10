@@ -1,0 +1,41 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.SubmissionError = void 0;
+exports.submit = submit;
+const config_1 = require("./config");
+class SubmissionError extends Error {
+    status;
+    retryAt;
+    constructor(status, retryAt) {
+        super("IndexNow returned HTTP " + status);
+        this.status = status;
+        this.retryAt = retryAt;
+    }
+}
+exports.SubmissionError = SubmissionError;
+async function submit(config, urls, request = fetch) {
+    const urlList = [...new Set(urls.map((url) => (0, config_1.siteUrl)(config.origin, url)))];
+    if (!urlList.length || urlList.length > 10000)
+        throw new Error("Invalid IndexNow batch size");
+    const { host, key, keyLocation } = config;
+    const response = await request("https://api.indexnow.org/indexnow", {
+        method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(10000),
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ host, key, keyLocation, urlList }),
+    });
+    await response.body?.cancel();
+    if (response.status === 200 || response.status === 202)
+        return;
+    const now = Date.now(), header = response.headers.get("retry-after");
+    const delay = header && /^\d+$/.test(header)
+        ? now + Number(header) * 1000
+        : Date.parse(header || "");
+    const fallback = response.status === 429 || (response.status >= 400 && response.status < 500)
+        ? 3600000
+        : 300000;
+    const retryAt = Number.isFinite(delay) && delay > now ? delay : now + fallback;
+    throw new SubmissionError(response.status, new Date(Math.min(retryAt, 8640000000000000)));
+}
+//# sourceMappingURL=data:application/json;base64,eyJ2ZXJzaW9uIjozLCJmaWxlIjoic3VibWl0LmpzIiwic291cmNlUm9vdCI6IiIsInNvdXJjZXMiOlsiLi4vLi4vLi4vLi4vc3JjL2xpYi9zdWJtaXQudHMiXSwibmFtZXMiOltdLCJtYXBwaW5ncyI6Ijs7O0FBWUEsd0JBaUNDO0FBNUNELHFDQUFrQztBQUVsQyxNQUFhLGVBQWdCLFNBQVEsS0FBSztJQUU3QjtJQUNBO0lBRlgsWUFDVyxNQUFjLEVBQ2QsT0FBYTtRQUV0QixLQUFLLENBQUMseUJBQXlCLEdBQUcsTUFBTSxDQUFDLENBQUE7UUFIaEMsV0FBTSxHQUFOLE1BQU0sQ0FBUTtRQUNkLFlBQU8sR0FBUCxPQUFPLENBQU07SUFHeEIsQ0FBQztDQUNGO0FBUEQsMENBT0M7QUFFTSxLQUFLLFVBQVUsTUFBTSxDQUMxQixNQUFxQixFQUNyQixJQUFjLEVBQ2QsVUFBd0IsS0FBSztJQUU3QixNQUFNLE9BQU8sR0FBRyxDQUFDLEdBQUcsSUFBSSxHQUFHLENBQUMsSUFBSSxDQUFDLEdBQUcsQ0FBQyxDQUFDLEdBQUcsRUFBRSxFQUFFLENBQUMsSUFBQSxnQkFBTyxFQUFDLE1BQU0sQ0FBQyxNQUFNLEVBQUUsR0FBRyxDQUFDLENBQUMsQ0FBQyxDQUFDLENBQUE7SUFDNUUsSUFBSSxDQUFDLE9BQU8sQ0FBQyxNQUFNLElBQUksT0FBTyxDQUFDLE1BQU0sR0FBRyxLQUFLO1FBQzNDLE1BQU0sSUFBSSxLQUFLLENBQUMsNkJBQTZCLENBQUMsQ0FBQTtJQUNoRCxNQUFNLEVBQUUsSUFBSSxFQUFFLEdBQUcsRUFBRSxXQUFXLEVBQUUsR0FBRyxNQUFNLENBQUE7SUFDekMsTUFBTSxRQUFRLEdBQUcsTUFBTSxPQUFPLENBQUMsbUNBQW1DLEVBQUU7UUFDbEUsTUFBTSxFQUFFLE1BQU07UUFDZCxRQUFRLEVBQUUsT0FBTztRQUNqQixNQUFNLEVBQUUsV0FBVyxDQUFDLE9BQU8sQ0FBQyxLQUFLLENBQUM7UUFDbEMsT0FBTyxFQUFFLEVBQUUsY0FBYyxFQUFFLGlDQUFpQyxFQUFFO1FBQzlELElBQUksRUFBRSxJQUFJLENBQUMsU0FBUyxDQUFDLEVBQUUsSUFBSSxFQUFFLEdBQUcsRUFBRSxXQUFXLEVBQUUsT0FBTyxFQUFFLENBQUM7S0FDMUQsQ0FBQyxDQUFBO0lBQ0YsTUFBTSxRQUFRLENBQUMsSUFBSSxFQUFFLE1BQU0sRUFBRSxDQUFBO0lBQzdCLElBQUksUUFBUSxDQUFDLE1BQU0sS0FBSyxHQUFHLElBQUksUUFBUSxDQUFDLE1BQU0sS0FBSyxHQUFHO1FBQUUsT0FBTTtJQUM5RCxNQUFNLEdBQUcsR0FBRyxJQUFJLENBQUMsR0FBRyxFQUFFLEVBQ3BCLE1BQU0sR0FBRyxRQUFRLENBQUMsT0FBTyxDQUFDLEdBQUcsQ0FBQyxhQUFhLENBQUMsQ0FBQTtJQUM5QyxNQUFNLEtBQUssR0FDVCxNQUFNLElBQUksT0FBTyxDQUFDLElBQUksQ0FBQyxNQUFNLENBQUM7UUFDNUIsQ0FBQyxDQUFDLEdBQUcsR0FBRyxNQUFNLENBQUMsTUFBTSxDQUFDLEdBQUcsSUFBSTtRQUM3QixDQUFDLENBQUMsSUFBSSxDQUFDLEtBQUssQ0FBQyxNQUFNLElBQUksRUFBRSxDQUFDLENBQUE7SUFDOUIsTUFBTSxRQUFRLEdBQ1osUUFBUSxDQUFDLE1BQU0sS0FBSyxHQUFHLElBQUksQ0FBQyxRQUFRLENBQUMsTUFBTSxJQUFJLEdBQUcsSUFBSSxRQUFRLENBQUMsTUFBTSxHQUFHLEdBQUcsQ0FBQztRQUMxRSxDQUFDLENBQUMsT0FBTztRQUNULENBQUMsQ0FBQyxNQUFNLENBQUE7SUFDWixNQUFNLE9BQU8sR0FBRyxNQUFNLENBQUMsUUFBUSxDQUFDLEtBQUssQ0FBQyxJQUFJLEtBQUssR0FBRyxHQUFHLENBQUMsQ0FBQyxDQUFDLEtBQUssQ0FBQyxDQUFDLENBQUMsR0FBRyxHQUFHLFFBQVEsQ0FBQTtJQUM5RSxNQUFNLElBQUksZUFBZSxDQUN2QixRQUFRLENBQUMsTUFBTSxFQUNmLElBQUksSUFBSSxDQUFDLElBQUksQ0FBQyxHQUFHLENBQUMsT0FBTyxFQUFFLGdCQUFnQixDQUFDLENBQUMsQ0FDOUMsQ0FBQTtBQUNILENBQUMifQ==
