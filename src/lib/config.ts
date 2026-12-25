@@ -1,8 +1,6 @@
 export const INDEXNOW = "indexnow"
 export type CatalogEntity =
-  | "product"
-  | "product_category"
-  | "product_collection"
+  "product" | "product_category" | "product_collection"
 
 export const defaultSettings = {
   enabled: false,

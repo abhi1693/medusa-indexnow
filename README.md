@@ -42,7 +42,7 @@ The settings endpoints under `/admin/indexnow/settings` require an authenticated
 
 ## Development and release
 
-This repository targets Medusa 2.22.4. From the repository root:
+This repository targets Medusa 2.25.4. From the repository root:
 
 ```sh
 docker compose run --rm tools npm ci
