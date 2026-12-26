@@ -4,10 +4,10 @@ Submit public storefront URL changes to IndexNow from a Medusa v2 worker. The pl
 
 ## Configure a store
 
-After the first npm release, install the package in your Medusa backend and register it in `medusa-config.ts`. For a pre-release review, install the Git repository at the exact commit under review. It contains the same compiled runtime.
+Install `@abhi1693/medusa-indexnow@0.1.0` in your Medusa backend and register it in `medusa-config.ts`. This version requires Medusa 2.25.4 or newer 2.x, UI 4.3.11 or newer 4.x and React 19.3.1 or newer 19.x. Earlier hosts should stay on 0.0.1.
 
 ```sh
-npm install @abhi1693/medusa-indexnow
+npm install @abhi1693/medusa-indexnow@0.1.0
 ```
 
 ```ts
@@ -42,7 +42,7 @@ The settings endpoints under `/admin/indexnow/settings` require an authenticated
 
 ## Development and release
 
-This repository targets Medusa 2.25.4. From the repository root:
+This repository targets Medusa 2.25.5. From the repository root:
 
 ```sh
 docker compose run --rm tools npm ci
@@ -52,6 +52,6 @@ docker compose -f compose.yaml -f compose.ci.yaml --profile ci run --rm native
 docker compose -f compose.yaml -f compose.ci.yaml --profile ci down
 ```
 
-The native fixture installs the packed artifact, builds a Medusa consumer, migrates an isolated PostgreSQL database runs a native catalog update, exercises the job against a simulated IndexNow service and reads the ownership key over HTTP. The package ships Medusa's compiled runtime and TypeScript declarations. The release and publish workflows use the shared `abhi1693/actions` npm workflows. Configure npm trusted publishing for this repository and its publish workflow before the first release.
+The native fixture installs the packed artifact, builds a Medusa consumer, migrates an isolated PostgreSQL database, runs a native catalog update, exercises the job against a simulated IndexNow service and reads the ownership key over HTTP. The package ships Medusa's compiled runtime and TypeScript declarations. The release and publish workflows use the shared `abhi1693/actions` npm workflows. Configure npm trusted publishing for this repository and its publish workflow before the first release.
 
 [Medusa plugin publishing guide](https://docs.medusajs.com/learn/fundamentals/plugins/create#5-publish-plugin-to-npm) · [IndexNow protocol](https://www.indexnow.org/documentation)
